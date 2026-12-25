@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>JARVIS HUD</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    body { margin:0; background:#050b14; color:#7be7ff; font-family:system-ui,sans-serif; display:grid; place-items:center; min-height:100vh; }
+    .wrap { width:min(520px,92vw); text-align:center; }
+    .reactor {
+      width:200px; height:200px; border-radius:50%; margin:0 auto 18px;
+      border:3px solid rgba(123,231,255,.35); position:relative;
+      box-shadow:0 0 40px rgba(0,195,255,.35), inset 0 0 30px rgba(0,195,255,.25);
+      animation:spin 8s linear infinite;
+    }
+    .reactor::before, .reactor::after {
+      content:""; position:absolute; inset:16px; border-radius:50%;
+      border:2px dashed #5ce1ff; animation:spin 4s linear reverse infinite;
+    }
+    .reactor::after { inset:52px; border:4px solid #aef4ff; background:radial-gradient(circle,#dffaff 0%,#00a8ff 55%,transparent 72%); animation:none; }
+    .speaking .reactor { box-shadow:0 0 65px rgba(0,225,255,.8), inset 0 0 40px rgba(174,244,255,.6); }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .row { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
+    button { background:#0b2942; color:#dffaff; border:1px solid #5ce1ff; padding:10px 16px; border-radius:8px; cursor:pointer; }
+    #log { margin-top:16px; text-align:left; background:#081626; border:1px solid rgba(123,231,255,.25); padding:12px; border-radius:10px; max-height:220px; overflow:auto; font-size:14px; line-height:1.45; }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="app">
+    <div class="reactor"></div>
+    <div id="status">Standby</div>
+    <div class="row">
+      <button id="boot">Initialize Jarvis</button>
+      <button id="mic">Speak</button>
+    </div>
+    <div id="log"></div>
+  </div>
+  <script>
+    const API_ENDPOINT = ""; // अपना backend/proxy URL यहाँ डालें
+    const logEl = document.getElementById("log");
+    const statusEl = document.getElementById("status");
+    const appEl = document.getElementById("app");
+
+    const addLine = (who, text) => {
+      const p = document.createElement("div");
+      p.innerHTML = `<strong>${who}:</strong> ${text}`;
+      logEl.appendChild(p);
+      logEl.scrollTop = logEl.scrollHeight;
+    };
+
+    const speak = (text) => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "hi-IN";
+      u.onstart = () => appEl.classList.add("speaking");
+      u.onend = () => appEl.classList.remove("speaking");
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    };
+
+    async function askJarvis(prompt) {
+      addLine("You", prompt);
+      statusEl.textContent = "Thinking...";
+      if (!API_ENDPOINT) {
+        const reply = "API endpoint सेट नहीं है। कृपया proxy URL जोड़ें।";
+        addLine("JARVIS", reply);
+        speak(reply);
+        statusEl.textContent = "Ready";
+        return;
+      }
+      const res = await fetch(API_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt })
+      });
+      const data = await res.json();
+      const reply = data.reply || "जवाब नहीं मिला।";
+      addLine("JARVIS", reply);
+      speak(reply);
+      statusEl.textContent = "Ready";
+    }
+
+    document.getElementById("boot").onclick = () => {
+      const greet = "नमस्ते, जार्विस ऑनलाइन है। अपना सवाल पूछिए।";
+      statusEl.textContent = "Online";
+      addLine("JARVIS", greet);
+      speak(greet);
+    };
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    document.getElementById("mic").onclick = () => {
+      if (!SpeechRec) return alert("इस ब्राउज़र में Speech Recognition उपलब्ध नहीं है।");
+      const rec = new SpeechRec();
+      rec.lang = "hi-IN";
+      statusEl.textContent = "Listening...";
+      rec.onresult = (e) => askJarvis(e.results[0][0].transcript);
+      rec.onerror = () => { statusEl.textContent = "Mic error"; };
+      rec.start();
+    };
+  </script>
+</body>
+</html>
